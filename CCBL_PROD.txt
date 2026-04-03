@@ -1,0 +1,63 @@
+
+
+USAGE HISTORY :
+================
+MARCH 15 DUMP : 
+
+
+AUDIT HISTORY :
+================
+
+
+
+mysql -umiguser -pmiguser@6Dtech -h 192.168.182.152 -P3306 VFP_MEDIATION -A;
+
+
+DROP TABLE SRC_DOCUMENT_DETAILS;
+CREATE TABLE SRC_DOCUMENT_DETAILS as
+select doc_link.doc_id FILE_ID,tb.SEQ_ID TICKETS_ID,max(nvl(doc_link.FILENAME,'-')) as FILENAME,nvl(concat('/mnt/nfsttm/CM/Migration_Files/',max(doc_link.FILEPATH)),'-') as FILEPATH,max(doc_link.DATE_CREATION) DATE_CREATION,max(doc_link.USERS_ID) USERS_ID,max(doc_link.NAME) NAME 
+FROM SRC_ALL_TICKETS_CRT tb 
+INNER JOIN (SELECT id FROM new_ticket_unresolved ttu UNION ALL
+                        SELECT id FROM new_ticket_resolved ttr
+                   ) tomigrate ON tomigrate.id = tb.SEQ_ID
+INNER JOIN (SELECT DISTINCT tkt_id, doc_id ,FILENAME,FILEPATH,DATE_CREATION,USERS_ID, NAME
+                    FROM (SELECT doc.tickets_id as tkt_id, doc.id as doc_id ,FILENAME,FILEPATH,DATE_CREATION,USERS_ID, NAME 
+                                    FROM ticketing.glpi_documents doc 
+                                    WHERE doc.tickets_id != 0 
+                              UNION ALL
+                              SELECT gdi.items_id as tkt_id, gdi.documents_id as doc_id,NULL FILENAME ,null FILEPATH,gdi.DATE_CREATION,gdi.USERS_ID,null NAME
+                                      FROM ticketing.glpi_documents_items gdi 
+                                      WHERE gdi.itemtype ='Ticket' 
+                              UNION ALL                              
+                              SELECT fol.items_id as tkt_id, gdi.documents_id as doc_id,NULL FILENAME,null FILEPATH,gdi.DATE_CREATION,gdi.USERS_ID,null NAME
+                                      FROM ticketing.glpi_documents_items gdi 
+                                      INNER JOIN ticketing.glpi_itilfollowups fol ON fol.id = gdi.items_id AND gdi.itemtype = 'ITILFollowup'
+                             ) t
+                   ) doc_link ON doc_link.tkt_id = tb.SEQ_ID
+                   GROUP BY doc_link.doc_id,tb.SEQ_ID
+;
+
+
+
+
+SELECT COUNT(*) 
+FROM new_ticket_base tb 
+INNER JOIN (SELECT id FROM tomigrate_ticketid_unresolved ttu UNION ALL
+                        SELECT id FROM tomigrate_ticketid_resolved ttr
+                   ) tomigrate ON tomigrate.id = tb.id
+INNER JOIN (SELECT DISTINCT tkt_id, doc_id 
+                    FROM (SELECT doc.tickets_id as tkt_id, doc.id as doc_id 
+                                    FROM ticketing.glpi_documents doc 
+                                    WHERE doc.tickets_id != 0 
+                              UNION ALL
+                              SELECT gdi.items_id as tkt_id, gdi.documents_id as doc_id 
+                                      FROM ticketing.glpi_documents_items gdi 
+                                      WHERE gdi.itemtype ='Ticket' 
+                              UNION ALL                              
+                              SELECT fol.items_id as tkt_id, gdi.documents_id as doc_id 
+                                      FROM ticketing.glpi_documents_items gdi 
+                                      INNER JOIN ticketing.glpi_itilfollowups fol ON fol.id = gdi.items_id AND gdi.itemtype = 'ITILFollowup'
+                             ) t
+                   ) doc_link ON doc_link.tkt_id = tb.id
+WHERE tb.phase1_flag=0 AND tb.final_mig_flag=1
+;
